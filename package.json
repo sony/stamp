@@ -45,18 +45,19 @@
   "devDependencies": {
     "@playwright/test": "^1.42.1",
     "@types/node": "^20.11.30",
-    "@typescript-eslint/eslint-plugin": "8.59.2",
-    "@typescript-eslint/parser": "8.59.2",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^8.55.0",
     "eslint-plugin-neverthrow": "^1.1.4",
-    "eslint-plugin-vitest": "^0.3.20",
-    "lerna": "10.1.1",
+    "eslint-plugin-vitest": "0.3.26",
+    "lerna": "10.1.3",
     "vitest": "^4.1.12"
   },
   "overrides": {
     "nx": {
       "undici": "7.30.1"
-    }
+    },
+    "tar@^7": "7.5.24"
   }
 }
