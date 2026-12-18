@@ -32,7 +32,7 @@ import {
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import { z } from "zod";
 import { parseDBItemAsync } from "./utils/neverthrow";
-import { serializeObject } from "./utils/pagination";
+import { deserializeObject, serializeObject } from "./utils/pagination";
 
 export function getImpl(logger: Logger) {
   return (input: GetGroupInput, tableName: string, config: DynamoDBClientConfig = {}): GetGroupOutput => {
@@ -72,6 +72,7 @@ export function listImpl(logger: Logger) {
         ":groupName": input.groupNamePrefix ?? "",
       },
       Limit: input.limit,
+      ExclusiveStartKey: input.paginationToken ? deserializeObject(input.paginationToken) : undefined,
     };
     const ScanResult = ResultAsync.fromPromise(ddbDocClient.send(new ScanCommand(params)), (err) => {
       logger.error(err);
