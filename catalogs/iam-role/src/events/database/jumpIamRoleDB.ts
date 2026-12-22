@@ -59,7 +59,7 @@ export const getJumpIamRoleDBItemByResourceId =
     return getJumpIamRoleDBItem(
       logger,
       tableName,
-      DynamoDBClientConfig,
+      DynamoDBClientConfig
     )({ jumpIamRoleName }).map((item) => {
       // The table key is only the name, so check that the whole resource ID matches.
       return item.isSome() && toJumpIamRoleResourceId(item.value) === input.resourceId ? item : none;
@@ -198,13 +198,13 @@ export const deleteJumpIamRoleDBItemIfUnchanged =
             return undefined;
           }
           throw err;
-        },
+        }
       ),
       (err) => {
         const errorMessage = `Failed to delete item from DB: ${err}`;
         logger.error(errorMessage);
         return new HandlerError((err as Error).message ?? "Internal Server Error", "INTERNAL_SERVER_ERROR");
-      },
+      }
     ).map(() => undefined);
   };
 

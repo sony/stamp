@@ -1,5 +1,5 @@
 import { IAMClient } from "@aws-sdk/client-iam";
-import { createLogger } from "@stamp-lib/stamp-logger";
+import { Logger, createLogger } from "@stamp-lib/stamp-logger";
 import { Option, none, some } from "@stamp-lib/stamp-option";
 import {
   CreateResourceInput,
@@ -13,7 +13,7 @@ import {
   ResourceHandlers,
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
-import { Result, err, errAsync, ok, okAsync } from "neverthrow";
+import { Result, ResultAsync, err, errAsync, ok, okAsync } from "neverthrow";
 import { IamRoleCatalogConfig } from "../config";
 import {
   createJumpIamRoleDBItem,
@@ -24,7 +24,7 @@ import {
 } from "../events/database/jumpIamRoleDB";
 import { listIamRoleAttachedPolicyArns, fetchAllAttachedRolePolicyArns } from "../events/iam-ops/iamRoleManagement";
 import { createJumpIamRoleInAws, createJumpIamRoleName, deleteJumpIamRoleInAws, listJumpIamRoleAuditItemInAws } from "../events/resource/jumpIamRole";
-import { toJumpIamRoleResourceId } from "../types/jumpIamRole";
+import { JumpIamRole, toJumpIamRoleResourceId } from "../types/jumpIamRole";
 import { assumeRoleCredentialProvider } from "../utils/assumeRoleCredentialProvider";
 
 export function createJumpIamRoleResourceHandler(iamRoleCatalogConfig: IamRoleCatalogConfig): ResourceHandlers {
@@ -82,24 +82,7 @@ const createResourceHandler =
 
     return await createJumpIamRoleName(iamRoleCatalogConfig)(createInput)
       .asyncAndThen(createJumpIamRoleInAws(logger, iamRoleCatalogConfig, iamClient))
-      .andThen((created) =>
-        createJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(created).orElse((error) =>
-          // A write can be applied even if it returns an error, for example when a retry after a lost response fails the condition.
-          // Delete the IAM role created above only if the DB does not have it, so that a failed write does not leave the role behind.
-          getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })({
-            jumpIamRoleName: created.jumpIamRoleName,
-          })
-            .mapErr(() => error)
-            .andThen((item) => {
-              if (item.isSome() && item.value.iamRoleId === created.iamRoleId) {
-                return okAsync(created);
-              }
-              return deleteJumpIamRoleInAws(logger, iamClient)(created)
-                .mapErr(() => error)
-                .andThen(() => errAsync(error));
-            })
-        )
-      )
+      .andThen(createJumpIamRoleDBItemOrDeleteIamRole(logger, iamRoleCatalogConfig, iamClient))
       .map((result) => {
         return {
           resourceId: toJumpIamRoleResourceId(result),
@@ -111,6 +94,34 @@ const createResourceHandler =
           },
         };
       });
+  };
+
+/**
+ * Write the created Jump IAM Role to the DB. If the write fails, delete the IAM role so that it is not left behind.
+ * A write can be applied even if it returns an error, for example when a retry after a lost response fails the condition.
+ * So the IAM role is deleted only if the DB does not have it.
+ */
+const createJumpIamRoleDBItemOrDeleteIamRole =
+  (logger: Logger, iamRoleCatalogConfig: IamRoleCatalogConfig, iamClient: IAMClient) =>
+  (created: JumpIamRole): ResultAsync<JumpIamRole, HandlerError> => {
+    const tableName = iamRoleCatalogConfig.jumpIamRoleResourceTableName;
+    const dbConfig = { region: iamRoleCatalogConfig.region };
+    const createDBItem = createJumpIamRoleDBItem(logger, tableName, dbConfig);
+    const getDBItem = getJumpIamRoleDBItem(logger, tableName, dbConfig);
+    const deleteIamRole = deleteJumpIamRoleInAws(logger, iamClient);
+
+    return createDBItem(created).orElse((error) =>
+      getDBItem({ jumpIamRoleName: created.jumpIamRoleName })
+        .mapErr(() => error)
+        .andThen((item) => {
+          if (item.isSome() && item.value.iamRoleName === created.iamRoleName) {
+            return okAsync(created);
+          }
+          return deleteIamRole(created)
+            .mapErr(() => error)
+            .andThen(() => errAsync(error));
+        })
+    );
   };
 
 const deleteResourceHandler =
