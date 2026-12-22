@@ -9,7 +9,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IamRoleCatalogConfig } from "../config";
 import { createAwsAccountDBItem, deleteAwsAccountDBItem } from "../events/database/awsAccountDB";
-import { createJumpIamRoleDBItem, getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import { createJumpIamRoleDBItem, deleteJumpIamRoleDBItem, getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
 import { createJumpIamRolePromoteRequestHandler } from "./jumpIamRolePromoteRequest";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 import { createTargetIamRoleResourceHandler } from "./targetIamRoleResource";
@@ -129,6 +129,7 @@ describe("Testing iamRolePromoteRequest", () => {
     }
     const jumpIamRoleOfEarlierVersion = { ...jumpIamRole.value };
     delete jumpIamRoleOfEarlierVersion.iamRoleId;
+    (await deleteJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)({ jumpIamRoleName }))._unsafeUnwrap();
     (await createJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)(jumpIamRoleOfEarlierVersion))._unsafeUnwrap();
     await targetIamRoleResourceHandler.createResource({
       resourceTypeId: resourceTypeId,

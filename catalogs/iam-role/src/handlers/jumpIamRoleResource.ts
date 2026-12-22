@@ -13,7 +13,7 @@ import {
   ResourceHandlers,
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
-import { Result, err, ok } from "neverthrow";
+import { Result, err, errAsync, ok } from "neverthrow";
 import { IamRoleCatalogConfig } from "../config";
 import {
   createJumpIamRoleDBItem,
@@ -82,7 +82,14 @@ const createResourceHandler =
 
     return await createJumpIamRoleName(iamRoleCatalogConfig)(createInput)
       .asyncAndThen(createJumpIamRoleInAws(logger, iamRoleCatalogConfig, iamClient))
-      .andThen(createJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
+      .andThen((created) =>
+        createJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(created).orElse((error) =>
+          // Delete the IAM role created above, so that a failed write does not leave it behind.
+          deleteJumpIamRoleInAws(logger, iamClient)(created)
+            .mapErr(() => error)
+            .andThen(() => errAsync(error))
+        )
+      )
       .map((result) => {
         return {
           resourceId: toJumpIamRoleResourceId(result),

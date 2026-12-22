@@ -119,6 +119,9 @@ describe("Jump IAM Role identified by the resource ID", () => {
         }
       }
       if (command instanceof PutCommand) {
+        if (command.input.ConditionExpression && jumpIamRoleItems.has(command.input.Item?.jumpIamRoleName)) {
+          throw Object.assign(new Error("The conditional request failed"), { name: "ConditionalCheckFailedException" });
+        }
         jumpIamRoleItems.set(command.input.Item?.jumpIamRoleName, command.input.Item as Item);
         return {};
       }
@@ -201,6 +204,18 @@ describe("Jump IAM Role identified by the resource ID", () => {
       expect(iamRoleNameBefore).toMatch(/^stamp-jump-my-jump-[0-9a-f]{12}$/);
       expect(iamRoleNameOf("my-jump")).toMatch(/^stamp-jump-my-jump-[0-9a-f]{12}$/);
       expect(iamRoleNameOf("my-jump")).not.toBe(iamRoleNameBefore);
+    });
+
+    it("keeps only one IAM role when the same name is created concurrently", async () => {
+      const results = await Promise.all([
+        resourceHandler.createResource({ resourceTypeId, inputParams: { jumpIamRoleName: "my-jump", originIamRoleArn: originA } }),
+        resourceHandler.createResource({ resourceTypeId, inputParams: { jumpIamRoleName: "my-jump", originIamRoleArn: originB } }),
+      ]);
+
+      expect(results.filter((result) => result.isOk())).toHaveLength(1);
+      const failed = results.find((result) => result.isErr());
+      expect(failed?.isErr() && failed.error.userMessage).toBe("The IAM role name my-jump is already in use. Please specify another name.");
+      expect([...existingIamRoleNames]).toEqual([iamRoleNameOf("my-jump")]);
     });
 
     it("rejects a name that makes the IAM role name over 64 characters", () => {

@@ -121,12 +121,20 @@ export const createJumpIamRoleDBItem =
     const param = {
       TableName: tableName,
       Item: itemInput,
+      // The handler checks the name before creating the IAM role, but that check is not atomic with this write.
+      // Fail instead of overwriting the record of a concurrent create with the same name.
+      ConditionExpression: "attribute_not_exists(jumpIamRoleName)",
     };
     const client = new DynamoDBClient(DynamoDBClientConfig);
     const ddbDocClient = DynamoDBDocumentClient.from(client);
     const command = new PutCommand(param);
 
     return ResultAsync.fromPromise(ddbDocClient.send(command), (err) => {
+      if ((err as Error | undefined)?.name === "ConditionalCheckFailedException") {
+        const message = `The IAM role name ${itemInput.jumpIamRoleName} is already in use. Please specify another name.`;
+        logger.info(message);
+        return new HandlerError(message, "BAD_REQUEST", message);
+      }
       const errorMessage = `Failed to put item to DB: ${err}`;
       logger.error(errorMessage);
       return new HandlerError((err as Error).message ?? "Internal Server Error", "INTERNAL_SERVER_ERROR");

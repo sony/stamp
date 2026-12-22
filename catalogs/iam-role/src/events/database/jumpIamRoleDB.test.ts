@@ -1,5 +1,5 @@
 import { none, some } from "@stamp-lib/stamp-option";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { JumpIamRole } from "../../types/jumpIamRole";
 import {
   DeleteJumpIamRoleDBItemInput,
@@ -35,6 +35,10 @@ describe("Testing jumpIamRoleDB", () => {
   });
 
   describe("createJumpIamRoleDBItem", () => {
+    beforeEach(async () => {
+      (await deleteJumpIamRoleDBItem(logger, tableName, config)({ jumpIamRoleName: "jumpTestServiceRole" }))._unsafeUnwrap();
+    });
+
     it("returns failed result if Jump iam role name is invalid", async () => {
       const input: JumpIamRole = {
         jumpIamRoleName: "",
@@ -98,6 +102,19 @@ describe("Testing jumpIamRoleDB", () => {
       const resultAsync = createJumpIamRoleDBItem(logger, tableName, config)(input);
       const result = await resultAsync;
       expect(result.isErr()).toBe(true);
+    });
+
+    it("returns failed result if Jump iam role name is already in use", async () => {
+      const input: JumpIamRole = {
+        jumpIamRoleName: "jumpTestServiceRole",
+        originIamRoleArn: "arn:aws:iam::012345678901:role/test-service-role",
+        iamRoleName: "test-jump-jumpTestServiceRole",
+        iamRoleArn: "arn:aws:iam::123456789012:role/test-service-role",
+        createdAt: "2024-01-02T03:04:05.006Z",
+      };
+      (await createJumpIamRoleDBItem(logger, tableName, config)(input))._unsafeUnwrap();
+      const result = await createJumpIamRoleDBItem(logger, tableName, config)({ ...input, iamRoleName: "test-jump-jumpTestServiceRole-2" });
+      expect(result.isErr() && result.error.code).toBe("BAD_REQUEST");
     });
 
     it("creates Jump iam role DB item", async () => {
