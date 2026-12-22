@@ -24,7 +24,8 @@ npm ci
 npx vitest run \
   src/config.test.ts \
   src/events/resource/gitHubIamRole.unit.test.ts \
-  src/handlers/gitHubIamRoleResource.unit.test.ts
+  src/handlers/gitHubIamRoleResource.unit.test.ts \
+  src/handlers/jumpIamRoleResourceId.unit.test.ts
 ```
 
 #### Full test suite (requires AWS)

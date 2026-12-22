@@ -1,5 +1,6 @@
 import { CreateRoleCommand, DeleteRoleCommand, GetPolicyCommand, GetPolicyVersionCommand, IAMClient } from "@aws-sdk/client-iam";
 import { Logger } from "@stamp-lib/stamp-logger";
+import { randomBytes } from "crypto";
 import { HandlerError } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { Result, ResultAsync, err, errAsync, ok, okAsync } from "neverthrow";
 import { IamRoleCatalogConfig } from "../../config";
@@ -17,13 +18,14 @@ export type CreateJumpIamRoleName = (input: CreateJumpIamRoleNameCommand) => Res
 export const createJumpIamRoleName =
   (config: IamRoleCatalogConfig): CreateJumpIamRoleName =>
   (input) => {
-    const iamRoleName = `${config.roleNamePrefix}-jump-${input.jumpIamRoleName}`;
+    // The random suffix keeps a recreated Jump IAM Role from getting the IAM role name of the deleted one.
+    const iamRoleName = `${config.roleNamePrefix}-jump-${input.jumpIamRoleName}-${randomBytes(6).toString("hex")}`;
     if (iamRoleName.length > 64) {
       return err(
         new HandlerError(
           `Failed to create role name. ${iamRoleName} is over 64 character.`,
           "BAD_REQUEST",
-          `Failed to create role name. ${iamRoleName} is over 64 character. Please change repository name to short one.`
+          `Failed to create role name. ${iamRoleName} is over 64 character. Please change Jump IAM Role name to short one.`
         )
       );
     }
@@ -78,7 +80,11 @@ export const createJumpIamRoleInAws =
       if (!createdRoleArn) {
         return errAsync(new HandlerError(`Failed to create role. result.Role.Arn is undefined`, "INTERNAL_SERVER_ERROR"));
       }
-      return okAsync({ ...parsedInput, iamRoleArn: createdRoleArn, createdAt: new Date().toISOString() });
+      const createdRoleId = result.Role?.RoleId;
+      if (!createdRoleId) {
+        return errAsync(new HandlerError(`Failed to create role. result.Role.RoleId is undefined`, "INTERNAL_SERVER_ERROR"));
+      }
+      return okAsync({ ...parsedInput, iamRoleArn: createdRoleArn, iamRoleId: createdRoleId, createdAt: new Date().toISOString() });
     });
   };
 

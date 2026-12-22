@@ -11,7 +11,7 @@ import {
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { Result, ResultAsync, err, ok } from "neverthrow";
 import { getAwsAccountDBItem } from "../events/database/awsAccountDB";
-import { getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import { getJumpIamRoleDBItemByResourceId } from "../events/database/jumpIamRoleDB";
 import { getTargetIamRoleDBItem } from "../events/database/targetIamRoleDB";
 
 import { demoteIamRole, promoteIamRole, listIamRoleAttachedPolicyArns, fetchAllAttachedRolePolicyArns } from "../events/iam-ops/iamRoleManagement";
@@ -53,8 +53,10 @@ const approvalRequestValidationHandler =
       return err(new HandlerError("Invalid input inputResources iam-idc-permission", "INTERNAL_SERVER_ERROR"));
     }
 
-    const jumpIamRoleResult = getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })({
-      jumpIamRoleName: input.inputResources["jump-iam-role"].resourceId,
+    const jumpIamRoleResult = getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, {
+      region: iamRoleCatalogConfig.region,
+    })({
+      resourceId: input.inputResources["jump-iam-role"].resourceId,
     });
 
     const awsAccountResult = getAwsAccountDBItem(logger, iamRoleCatalogConfig.awsAccountResourceTableName, { region: iamRoleCatalogConfig.region })({
@@ -78,7 +80,7 @@ const approvalRequestValidationHandler =
         const message = `Target IAM Role Resource not found: ${input.inputResources["target-iam-role"].resourceId}`;
         return { isSuccess: false, message };
       }
-      const message = `Promote Jump IAM Role request.\n Jump IAM Role Name: ${jumpIamRole.value.jumpIamRoleName}\n AWS Account: ${awsAccount.value.name}(${awsAccount.value.accountId})\n Target IAM Role: ${targetIamRole.value.iamRoleName}`;
+      const message = `Promote Jump IAM Role request.\n Jump IAM Role Name: ${jumpIamRole.value.jumpIamRoleName}\n Origin IAM Role Arn: ${jumpIamRole.value.originIamRoleArn}\n AWS Account: ${awsAccount.value.name}(${awsAccount.value.accountId})\n Target IAM Role: ${targetIamRole.value.iamRoleName}`;
       return { isSuccess: true, message, targetIamRole: targetIamRole.value, jumpIamRole: jumpIamRole.value };
     });
 
@@ -140,8 +142,10 @@ const approvedHandler =
       return err(new HandlerError("Invalid input inputResources iam-idc-permission", "INTERNAL_SERVER_ERROR"));
     }
 
-    const jumpIamRoleResult = getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })({
-      jumpIamRoleName: input.inputResources["jump-iam-role"].resourceId,
+    const jumpIamRoleResult = getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, {
+      region: iamRoleCatalogConfig.region,
+    })({
+      resourceId: input.inputResources["jump-iam-role"].resourceId,
     });
 
     const awsAccountResult = getAwsAccountDBItem(logger, iamRoleCatalogConfig.awsAccountResourceTableName, { region: iamRoleCatalogConfig.region })({
@@ -223,8 +227,10 @@ const revokedHandler =
       return err(new HandlerError("Invalid input inputResources iam-idc-permission", "INTERNAL_SERVER_ERROR"));
     }
 
-    const jumpIamRoleResult = getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })({
-      jumpIamRoleName: input.inputResources["jump-iam-role"].resourceId,
+    const jumpIamRoleResult = getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, {
+      region: iamRoleCatalogConfig.region,
+    })({
+      resourceId: input.inputResources["jump-iam-role"].resourceId,
     });
 
     const awsAccountResult = getAwsAccountDBItem(logger, iamRoleCatalogConfig.awsAccountResourceTableName, { region: iamRoleCatalogConfig.region })({

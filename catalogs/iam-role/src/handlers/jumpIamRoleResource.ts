@@ -1,5 +1,5 @@
 import { IAMClient } from "@aws-sdk/client-iam";
-import { createLogger } from "@stamp-lib/stamp-logger";
+import { Logger, createLogger } from "@stamp-lib/stamp-logger";
 import { Option, none, some } from "@stamp-lib/stamp-option";
 import {
   CreateResourceInput,
@@ -13,11 +13,18 @@ import {
   ResourceHandlers,
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
-import { Result, err, ok } from "neverthrow";
+import { Result, ResultAsync, err, errAsync, ok, okAsync } from "neverthrow";
 import { IamRoleCatalogConfig } from "../config";
-import { createJumpIamRoleDBItem, deleteJumpIamRoleDBItem, getJumpIamRoleDBItem, listJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import {
+  createJumpIamRoleDBItem,
+  deleteJumpIamRoleDBItemIfUnchanged,
+  getJumpIamRoleDBItem,
+  getJumpIamRoleDBItemByResourceId,
+  listJumpIamRoleDBItem,
+} from "../events/database/jumpIamRoleDB";
 import { listIamRoleAttachedPolicyArns, fetchAllAttachedRolePolicyArns } from "../events/iam-ops/iamRoleManagement";
 import { createJumpIamRoleInAws, createJumpIamRoleName, deleteJumpIamRoleInAws, listJumpIamRoleAuditItemInAws } from "../events/resource/jumpIamRole";
+import { JumpIamRole, toJumpIamRoleResourceId } from "../types/jumpIamRole";
 import { assumeRoleCredentialProvider } from "../utils/assumeRoleCredentialProvider";
 
 export function createJumpIamRoleResourceHandler(iamRoleCatalogConfig: IamRoleCatalogConfig): ResourceHandlers {
@@ -75,10 +82,10 @@ const createResourceHandler =
 
     return await createJumpIamRoleName(iamRoleCatalogConfig)(createInput)
       .asyncAndThen(createJumpIamRoleInAws(logger, iamRoleCatalogConfig, iamClient))
-      .andThen(createJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
+      .andThen(createJumpIamRoleDBItemOrDeleteIamRole(logger, iamRoleCatalogConfig, iamClient))
       .map((result) => {
         return {
-          resourceId: result.jumpIamRoleName,
+          resourceId: toJumpIamRoleResourceId(result),
           name: result.jumpIamRoleName,
           params: {
             jumpIamRoleName: result.jumpIamRoleName,
@@ -89,6 +96,34 @@ const createResourceHandler =
       });
   };
 
+/**
+ * Write the created Jump IAM Role to the DB. If the write fails, delete the IAM role so that it is not left behind.
+ * A write can be applied even if it returns an error, for example when a retry after a lost response fails the condition.
+ * So the IAM role is deleted only if the DB does not have it.
+ */
+const createJumpIamRoleDBItemOrDeleteIamRole =
+  (logger: Logger, iamRoleCatalogConfig: IamRoleCatalogConfig, iamClient: IAMClient) =>
+  (created: JumpIamRole): ResultAsync<JumpIamRole, HandlerError> => {
+    const tableName = iamRoleCatalogConfig.jumpIamRoleResourceTableName;
+    const dbConfig = { region: iamRoleCatalogConfig.region };
+    const createDBItem = createJumpIamRoleDBItem(logger, tableName, dbConfig);
+    const getDBItem = getJumpIamRoleDBItem(logger, tableName, dbConfig);
+    const deleteIamRole = deleteJumpIamRoleInAws(logger, iamClient);
+
+    return createDBItem(created).orElse((error) =>
+      getDBItem({ jumpIamRoleName: created.jumpIamRoleName })
+        .mapErr(() => error)
+        .andThen((item) => {
+          if (item.isSome() && item.value.iamRoleName === created.iamRoleName) {
+            return okAsync(created);
+          }
+          return deleteIamRole(created)
+            .mapErr(() => error)
+            .andThen(() => errAsync(error));
+        })
+    );
+  };
+
 const deleteResourceHandler =
   (iamRoleCatalogConfig: IamRoleCatalogConfig): ResourceHandlers["deleteResource"] =>
   async (input: DeleteResourceInput): Promise<Result<void, HandlerError>> => {
@@ -97,14 +132,16 @@ const deleteResourceHandler =
     logger.info("deleteResource", input, iamRoleCatalogConfig);
 
     const deleteInput = {
-      jumpIamRoleName: input.resourceId,
+      resourceId: input.resourceId,
     };
     const iamClient = new IAMClient({
       region: iamRoleCatalogConfig.region,
       credentials: assumeRoleCredentialProvider(iamRoleCatalogConfig.iamRoleFactoryAccountRoleArn, iamRoleCatalogConfig.region),
     });
 
-    return await getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(deleteInput)
+    return await getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(
+      deleteInput
+    )
       .andThen((result) => {
         if (result.isNone()) {
           const message = `Resource ${input.resourceId} Not exist`;
@@ -114,7 +151,7 @@ const deleteResourceHandler =
         }
       })
       .andThen(deleteJumpIamRoleInAws(logger, iamClient))
-      .andThen(deleteJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
+      .andThen(deleteJumpIamRoleDBItemIfUnchanged(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
       .map(() => {});
   };
 
@@ -126,26 +163,26 @@ const getResourceHandler =
     logger.info("getResource", input, iamRoleCatalogConfig);
 
     const getInput = {
-      jumpIamRoleName: input.resourceId,
+      resourceId: input.resourceId,
     };
 
-    return await getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(getInput).map(
-      (result) => {
-        if (result.isNone()) {
-          return none;
-        } else {
-          return some({
-            resourceId: result.value.jumpIamRoleName,
-            name: result.value.jumpIamRoleName,
-            params: {
-              jumpIamRoleName: result.value.jumpIamRoleName,
-              originIamRoleArn: result.value.originIamRoleArn,
-              iamRoleArn: result.value.iamRoleArn,
-            },
-          });
-        }
+    return await getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(
+      getInput
+    ).map((result) => {
+      if (result.isNone()) {
+        return none;
+      } else {
+        return some({
+          resourceId: toJumpIamRoleResourceId(result.value),
+          name: result.value.jumpIamRoleName,
+          params: {
+            jumpIamRoleName: result.value.jumpIamRoleName,
+            originIamRoleArn: result.value.originIamRoleArn,
+            iamRoleArn: result.value.iamRoleArn,
+          },
+        });
       }
-    );
+    });
   };
 
 const listResourcesHandler =
@@ -165,7 +202,7 @@ const listResourcesHandler =
         return {
           resources: result.items.map((item) => {
             return {
-              resourceId: item.jumpIamRoleName,
+              resourceId: toJumpIamRoleResourceId(item),
               name: item.jumpIamRoleName,
               params: {
                 jumpIamRoleName: item.jumpIamRoleName,
@@ -188,14 +225,14 @@ const listResourceAuditItemHandler =
     logger.info("listResourceAuditItem", input, iamRoleCatalogConfig);
 
     const getInput = {
-      jumpIamRoleName: input.resourceId,
+      resourceId: input.resourceId,
     };
     const iamClient = new IAMClient({
       region: iamRoleCatalogConfig.region,
       credentials: assumeRoleCredentialProvider(iamRoleCatalogConfig.iamRoleFactoryAccountRoleArn, iamRoleCatalogConfig.region),
     });
 
-    return getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(getInput)
+    return getJumpIamRoleDBItemByResourceId(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(getInput)
       .andThen((result) => {
         if (result.isNone()) {
           const message = `Resource ${input.resourceId} does not exist`;

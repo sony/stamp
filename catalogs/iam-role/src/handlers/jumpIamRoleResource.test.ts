@@ -8,7 +8,10 @@ import {
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLogger } from "@stamp-lib/stamp-logger";
 import { IamRoleCatalogConfig } from "../config";
+import { getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import { toJumpIamRoleResourceId } from "../types/jumpIamRole";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 
 const resourceTypeId = "jump-iam-role-test";
@@ -32,21 +35,23 @@ const config: IamRoleCatalogConfig = {
 };
 const jumpIamRoleResource = createJumpIamRoleResourceHandler(config);
 
+const deleteJumpIamRoleByName = async (name: string) => {
+  const logger = createLogger("DEBUG", { moduleName: "iam-role" });
+  const item = (await getJumpIamRoleDBItem(logger, config.jumpIamRoleResourceTableName, config)({ jumpIamRoleName: name }))._unsafeUnwrap();
+  if (item.isSome()) {
+    await jumpIamRoleResource.deleteResource({ resourceTypeId, resourceId: toJumpIamRoleResourceId(item.value) });
+  }
+};
+
 describe("Testing jumpIamRoleResource", () => {
+  let createdResourceId = "";
+
   beforeAll(async () => {
-    const input: DeleteResourceInput = {
-      resourceTypeId: resourceTypeId,
-      resourceId: "jumpTestServiceRole",
-    };
-    await jumpIamRoleResource.deleteResource(input);
+    await deleteJumpIamRoleByName("jumpTestServiceRole");
   });
 
   afterAll(async () => {
-    const input: DeleteResourceInput = {
-      resourceTypeId: resourceTypeId,
-      resourceId: "jumpTestServiceRole",
-    };
-    await jumpIamRoleResource.deleteResource(input);
+    await deleteJumpIamRoleByName("jumpTestServiceRole");
   });
 
   describe("createResourceHandler", () => {
@@ -65,13 +70,14 @@ describe("Testing jumpIamRoleResource", () => {
           iamRoleArn: expect.any(String),
         },
         name: "jumpTestServiceRole",
-        resourceId: "jumpTestServiceRole",
+        resourceId: expect.stringMatching(/^jumpTestServiceRole#.+$/),
       };
       const result = await jumpIamRoleResource.createResource(input);
       if (result.isErr()) {
         throw result.error;
       }
       expect(result.value).toEqual(expected);
+      createdResourceId = result.value.resourceId;
 
       // error because already created
       const result2 = await jumpIamRoleResource.createResource(input);
@@ -133,7 +139,7 @@ describe("Testing jumpIamRoleResource", () => {
     it("returns successful result", async () => {
       const input: GetResourceInput = {
         resourceTypeId: resourceTypeId,
-        resourceId: "jumpTestServiceRole",
+        resourceId: createdResourceId,
       };
       const expected: ResourceOutput = {
         params: {
@@ -142,7 +148,7 @@ describe("Testing jumpIamRoleResource", () => {
           iamRoleArn: expect.any(String),
         },
         name: "jumpTestServiceRole",
-        resourceId: "jumpTestServiceRole",
+        resourceId: createdResourceId,
       };
       const result = await jumpIamRoleResource.getResource(input);
       if (result.isErr()) {
@@ -196,7 +202,7 @@ describe("Testing jumpIamRoleResource", () => {
     it("returns successful result", async () => {
       const input: ListResourceAuditItemInput = {
         resourceTypeId: resourceTypeId,
-        resourceId: "jumpTestServiceRole",
+        resourceId: createdResourceId,
       };
       const result = await jumpIamRoleResource.listResourceAuditItem(input);
       if (result.isErr()) {
@@ -228,7 +234,7 @@ describe("Testing jumpIamRoleResource", () => {
     it("returns successful result", async () => {
       const input: DeleteResourceInput = {
         resourceTypeId: resourceTypeId,
-        resourceId: "jumpTestServiceRole",
+        resourceId: createdResourceId,
       };
       const result = await jumpIamRoleResource.deleteResource(input);
       expect(result.isOk()).toBe(true);

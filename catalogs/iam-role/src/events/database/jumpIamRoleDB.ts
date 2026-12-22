@@ -13,7 +13,7 @@ import { Option, none, some } from "@stamp-lib/stamp-option";
 import { HandlerError } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import { z } from "zod";
-import { JumpIamRole } from "../../types/jumpIamRole";
+import { JumpIamRole, toJumpIamRoleResourceId } from "../../types/jumpIamRole";
 import { Logger } from "@stamp-lib/stamp-logger";
 
 export type GetJumpIamRoleDBItemInput = { jumpIamRoleName: string };
@@ -27,6 +27,7 @@ export const getJumpIamRoleDBItem =
       Key: {
         jumpIamRoleName: input.jumpIamRoleName,
       },
+      ConsistentRead: true,
     };
     const client = new DynamoDBClient(DynamoDBClientConfig);
     const ddbDocClient = DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true } });
@@ -45,6 +46,23 @@ export const getJumpIamRoleDBItem =
         return errAsync(new HandlerError("Failed to parse DB item.", "INTERNAL_SERVER_ERROR"));
       }
       return okAsync(some(perseResult.data));
+    });
+  };
+
+export type GetJumpIamRoleDBItemByResourceIdInput = { resourceId: string };
+export type GetJumpIamRoleDBItemByResourceId = (input: GetJumpIamRoleDBItemByResourceIdInput) => ResultAsync<Option<JumpIamRole>, HandlerError>;
+
+export const getJumpIamRoleDBItemByResourceId =
+  (logger: Logger, tableName: string, DynamoDBClientConfig = {}): GetJumpIamRoleDBItemByResourceId =>
+  (input) => {
+    const [jumpIamRoleName] = input.resourceId.split("#");
+    return getJumpIamRoleDBItem(
+      logger,
+      tableName,
+      DynamoDBClientConfig
+    )({ jumpIamRoleName }).map((item) => {
+      // The table key is only the name, so check that the whole resource ID matches.
+      return item.isSome() && toJumpIamRoleResourceId(item.value) === input.resourceId ? item : none;
     });
   };
 
@@ -103,12 +121,20 @@ export const createJumpIamRoleDBItem =
     const param = {
       TableName: tableName,
       Item: itemInput,
+      // The handler checks the name before creating the IAM role, but that check is not atomic with this write.
+      // Fail instead of overwriting the record of a concurrent create with the same name.
+      ConditionExpression: "attribute_not_exists(jumpIamRoleName)",
     };
     const client = new DynamoDBClient(DynamoDBClientConfig);
     const ddbDocClient = DynamoDBDocumentClient.from(client);
     const command = new PutCommand(param);
 
     return ResultAsync.fromPromise(ddbDocClient.send(command), (err) => {
+      if ((err as Error | undefined)?.name === "ConditionalCheckFailedException") {
+        const message = `The IAM role name ${itemInput.jumpIamRoleName} is already in use. Please specify another name.`;
+        logger.info(message);
+        return new HandlerError(message, "BAD_REQUEST", message);
+      }
       const errorMessage = `Failed to put item to DB: ${err}`;
       logger.error(errorMessage);
       return new HandlerError((err as Error).message ?? "Internal Server Error", "INTERNAL_SERVER_ERROR");
@@ -140,6 +166,46 @@ export const deleteJumpIamRoleDBItem =
     }).andThen(() => {
       return okAsync(void 0);
     });
+  };
+
+export type DeleteJumpIamRoleDBItemIfUnchanged = (input: JumpIamRole) => ResultAsync<void, HandlerError>;
+
+/**
+ * Delete the item only if it still has the IAM role name of the given Jump IAM Role.
+ * The IAM role name changes when the role is recreated, so a delayed delete does not remove the item of the recreated role.
+ */
+export const deleteJumpIamRoleDBItemIfUnchanged =
+  (logger: Logger, tableName: string, DynamoDBClientConfig = {}): DeleteJumpIamRoleDBItemIfUnchanged =>
+  (input) => {
+    const param = {
+      TableName: tableName,
+      Key: {
+        jumpIamRoleName: input.jumpIamRoleName,
+      },
+      ConditionExpression: "iamRoleName = :iamRoleName",
+      ExpressionAttributeValues: { ":iamRoleName": input.iamRoleName },
+    };
+    const client = new DynamoDBClient(DynamoDBClientConfig);
+    const ddbDocClient = DynamoDBDocumentClient.from(client);
+    const command = new DeleteCommand(param);
+
+    return ResultAsync.fromPromise(
+      ddbDocClient.send(command).then(
+        () => undefined,
+        (err: unknown) => {
+          if ((err as Error | undefined)?.name === "ConditionalCheckFailedException") {
+            logger.info(`The item of ${input.jumpIamRoleName} is already deleted or belongs to another role. It is not deleted.`);
+            return undefined;
+          }
+          throw err;
+        }
+      ),
+      (err) => {
+        const errorMessage = `Failed to delete item from DB: ${err}`;
+        logger.error(errorMessage);
+        return new HandlerError((err as Error).message ?? "Internal Server Error", "INTERNAL_SERVER_ERROR");
+      }
+    ).map(() => undefined);
   };
 
 export const JumpIamRoleName = z.object({
