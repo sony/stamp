@@ -18,6 +18,7 @@ import {
 } from "../../events/approval-request/authz/approve";
 import { CreateSchedulerEvent } from "@stamp-lib/stamp-types/pluginInterface/scheduler";
 import { settingAutoRevoke } from "../../events/approval-request/actions/autoRevoke";
+import { validateInputResources } from "../../events/approval-request/validation";
 import { Logger } from "@stamp-lib/stamp-logger";
 
 export const ApproveWorkflowInput = z.object({ approvalRequestId: z.string(), approvedComment: z.string().max(1024), userIdWhoApproved: UserId });
@@ -82,6 +83,10 @@ export const approveWorkflow =
             return okAsync({ ...extendApprovalRequest, approvalFlowInfo: { ...extendApprovalRequest.approvalFlowConfig, ...approvalFlow.value } });
           }
         });
+      })
+      .andThen((extendApprovalRequest) => {
+        // Validate the relation between input resources
+        return validateInputResources(logger)(extendApprovalRequest);
       })
       .andThen((extendApprovalRequest) => {
         // authz

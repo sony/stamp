@@ -1354,4 +1354,121 @@ describe("approveWorkflow", () => {
       });
     });
   });
+
+  describe("relation between input resources", () => {
+    const resourceTypeBase = {
+      name: "testResourceTypeName",
+      description: "testResourceTypeDescription",
+      createParams: [],
+      infoParams: [],
+      isCreatable: true,
+      isUpdatable: false,
+      isDeletable: true,
+      ownerManagement: true,
+      approverManagement: true,
+    };
+
+    const approverId = "18578bed-c45d-4f67-b9f7-10daf4c85f3f";
+    const userIdWhoApproved = "13f6d758-cea9-bfab-ffaf-9e012ddacf47";
+
+    const setup = (parentResourceId: string) => {
+      const testApprovalFlowHandler: ApprovalFlowHandler = {
+        approvalRequestValidation: vi.fn(),
+        approved: vi.fn().mockResolvedValue(ok({ isSuccess: true, message: "approved Actions Succeeded" })),
+        revoked: vi.fn(),
+      };
+      const pendingRequest = {
+        requestId: "38296685-5f00-ca43-5e7a-218e9eb7b423",
+        requestDate: new Date().toISOString(),
+        approvalFlowId: "test-approval-flow-id",
+        requestUserId: "dbf33b00-8a5f-e045-4aa1-2d943cb659b6",
+        approverId,
+        inputParams: [],
+        inputResources: [
+          { resourceTypeId: "parent", resourceId: parentResourceId },
+          { resourceTypeId: "child", resourceId: "child-b" },
+        ],
+        status: "pending",
+        catalogId: "test-catalog-id",
+        approverType: "group",
+        requestComment: "test request comment",
+        validatedDate: new Date().toISOString(),
+        validationHandlerResult: { isSuccess: true, message: "test validation success message" },
+      };
+      const providers = {
+        getCatalogConfigProvider: vi.fn().mockReturnValue(
+          okAsync(
+            some({
+              id: "test-catalog-id",
+              name: "test-catalog",
+              description: "catalogDescription",
+              approvalFlows: [
+                {
+                  id: "test-approval-flow-id",
+                  name: "testApprovalFlowName",
+                  description: "testApprovalFlowDescription",
+                  inputParams: [],
+                  handlers: testApprovalFlowHandler,
+                  inputResources: [{ resourceTypeId: "parent" }, { resourceTypeId: "child", parentResourceTypeId: "parent" }],
+                  approver: { approverType: "resource", resourceTypeId: "parent" },
+                },
+              ],
+              resourceTypes: [
+                { ...resourceTypeBase, id: "parent", handlers: {} },
+                {
+                  ...resourceTypeBase,
+                  id: "child",
+                  parentResourceTypeId: "parent",
+                  handlers: { getResource: async () => ok(some({ resourceId: "child-b", name: "Child B", params: {}, parentResourceId: "parent-b" })) },
+                },
+              ],
+            })
+          )
+        ),
+        getApprovalRequestById: vi.fn().mockReturnValue(okAsync(some(pendingRequest))),
+        updateApprovalRequestStatusToApproved: vi.fn().mockImplementation((input) => okAsync({ ...pendingRequest, ...input, status: "approved" })),
+        setApprovalRequest: vi.fn().mockImplementation((input) => okAsync(input)),
+        getApprovalFlowById: vi.fn().mockReturnValue(okAsync(none)),
+        getResourceById: vi
+          .fn()
+          .mockImplementation(({ id }) => okAsync(some({ id, catalogId: "test-catalog-id", resourceTypeId: "parent", approverGroupId: approverId }))),
+        getGroupMemberShip: vi.fn().mockReturnValue(
+          okAsync(
+            some({
+              userId: userIdWhoApproved,
+              groupId: approverId,
+              role: "owner",
+              createdAt: "2021-09-01T00:00:00Z",
+              updatedAt: "2021-09-01T00:00:00Z",
+            })
+          )
+        ),
+      };
+      const input: ApproveWorkflowInput = {
+        approvalRequestId: pendingRequest.requestId,
+        approvedComment: "test approved comment",
+        userIdWhoApproved,
+      };
+      return { testApprovalFlowHandler, providers, input };
+    };
+
+    it("approves when the requested resource belongs to the selected parent", async () => {
+      const { testApprovalFlowHandler, providers, input } = setup("parent-b");
+
+      const result = await approveWorkflow(providers, logger)(input);
+
+      expect(result._unsafeUnwrap().status).toBe("approvedActionSucceeded");
+      expect(testApprovalFlowHandler.approved).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not approve a pending request whose resource belongs to another parent", async () => {
+      const { testApprovalFlowHandler, providers, input } = setup("parent-a");
+
+      const result = await approveWorkflow(providers, logger)(input);
+
+      expect(result._unsafeUnwrapErr().code).toBe("BAD_REQUEST");
+      expect(providers.updateApprovalRequestStatusToApproved).not.toHaveBeenCalled();
+      expect(testApprovalFlowHandler.approved).not.toHaveBeenCalled();
+    });
+  });
 });
