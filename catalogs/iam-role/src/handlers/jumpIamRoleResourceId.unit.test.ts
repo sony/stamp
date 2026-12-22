@@ -33,6 +33,7 @@ let staleJumpIamRoleItems: Map<string, Item>;
 let attachedPolicies: Array<{ roleName?: string; policyArn?: string }>;
 let existingIamRoleNames: Set<string>;
 let beforeListAttachedRolePolicies: (() => Promise<void>) | undefined;
+let errorAfterAppliedPut: string | undefined;
 let createdRoleCount: number;
 
 const createJumpIamRole = async (originIamRoleArn: string) => {
@@ -90,6 +91,7 @@ describe("Jump IAM Role identified by the resource ID", () => {
     attachedPolicies = [];
     existingIamRoleNames = new Set();
     beforeListAttachedRolePolicies = undefined;
+    errorAfterAppliedPut = undefined;
     createdRoleCount = 0;
 
     vi.spyOn(DynamoDBDocumentClient.prototype, "send").mockImplementation(async (command: unknown) => {
@@ -123,6 +125,11 @@ describe("Jump IAM Role identified by the resource ID", () => {
           throw Object.assign(new Error("The conditional request failed"), { name: "ConditionalCheckFailedException" });
         }
         jumpIamRoleItems.set(command.input.Item?.jumpIamRoleName, command.input.Item as Item);
+        if (errorAfterAppliedPut) {
+          const name = errorAfterAppliedPut;
+          errorAfterAppliedPut = undefined;
+          throw Object.assign(new Error("The write is applied but returns an error"), { name });
+        }
         return {};
       }
       if (command instanceof DeleteCommand) {
@@ -215,6 +222,14 @@ describe("Jump IAM Role identified by the resource ID", () => {
       expect(results.filter((result) => result.isOk())).toHaveLength(1);
       const failed = results.find((result) => result.isErr());
       expect(failed?.isErr() && failed.error.userMessage).toBe("The IAM role name my-jump is already in use. Please specify another name.");
+      expect([...existingIamRoleNames]).toEqual([iamRoleNameOf("my-jump")]);
+    });
+
+    it.each(["TimeoutError", "ConditionalCheckFailedException"])("keeps the IAM role when its write is applied but returns %s", async (name) => {
+      errorAfterAppliedPut = name;
+      const created = await createJumpIamRole(originA);
+
+      expect((await getJumpIamRole(created.resourceId)).isSome()).toBe(true);
       expect([...existingIamRoleNames]).toEqual([iamRoleNameOf("my-jump")]);
     });
 

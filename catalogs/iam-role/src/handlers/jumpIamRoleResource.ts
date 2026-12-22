@@ -13,7 +13,7 @@ import {
   ResourceHandlers,
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
-import { Result, err, errAsync, ok } from "neverthrow";
+import { Result, err, errAsync, ok, okAsync } from "neverthrow";
 import { IamRoleCatalogConfig } from "../config";
 import {
   createJumpIamRoleDBItem,
@@ -84,10 +84,20 @@ const createResourceHandler =
       .asyncAndThen(createJumpIamRoleInAws(logger, iamRoleCatalogConfig, iamClient))
       .andThen((created) =>
         createJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })(created).orElse((error) =>
-          // Delete the IAM role created above, so that a failed write does not leave it behind.
-          deleteJumpIamRoleInAws(logger, iamClient)(created)
+          // A write can be applied even if it returns an error, for example when a retry after a lost response fails the condition.
+          // Delete the IAM role created above only if the DB does not have it, so that a failed write does not leave the role behind.
+          getJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region })({
+            jumpIamRoleName: created.jumpIamRoleName,
+          })
             .mapErr(() => error)
-            .andThen(() => errAsync(error))
+            .andThen((item) => {
+              if (item.isSome() && item.value.iamRoleId === created.iamRoleId) {
+                return okAsync(created);
+              }
+              return deleteJumpIamRoleInAws(logger, iamClient)(created)
+                .mapErr(() => error)
+                .andThen(() => errAsync(error));
+            })
         )
       )
       .map((result) => {
