@@ -57,13 +57,13 @@ describe("Testing jumpIamRole", () => {
   describe("createJumpIamRoleName", () => {
     it("creates Jump iam role name if iam role name is 64 character or under", async () => {
       const input: CreateJumpIamRoleNameCommand = {
-        jumpIamRoleName: "1".repeat(54), // number of characters within range excluding prefix etc
+        jumpIamRoleName: "1".repeat(41), // number of characters within range excluding prefix, suffix etc
         originIamRoleArn: originIamRoleArn,
       };
       const expected: CreatedJumpIamRoleName = {
-        jumpIamRoleName: "1".repeat(54), // number of characters within range excluding prefix etc
+        jumpIamRoleName: "1".repeat(41), // number of characters within range excluding prefix, suffix etc
         originIamRoleArn: originIamRoleArn,
-        iamRoleName: `${config.roleNamePrefix}-jump-` + "1".repeat(54),
+        iamRoleName: expect.stringMatching(new RegExp(`^${config.roleNamePrefix}-jump-1{41}-[0-9a-f]{12}$`)),
       };
       const result = createJumpIamRoleName(config)(input);
       if (result.isErr()) {
@@ -74,7 +74,7 @@ describe("Testing jumpIamRole", () => {
 
     it("returns failed result if iam role name is over 64 character", async () => {
       const input: CreateJumpIamRoleNameCommand = {
-        jumpIamRoleName: "1".repeat(54) + "a", // number of characters exceeding range limit
+        jumpIamRoleName: "1".repeat(41) + "a", // number of characters exceeding range limit
         originIamRoleArn: originIamRoleArn,
       };
       const result = createJumpIamRoleName(config)(input);
@@ -92,7 +92,7 @@ describe("Testing jumpIamRole", () => {
 
     it("returns successful result even if origin iam role name is empty", async () => {
       const input: CreateJumpIamRoleNameCommand = {
-        jumpIamRoleName: "1".repeat(54), // number of characters within range excluding prefix etc
+        jumpIamRoleName: "1".repeat(41), // number of characters within range excluding prefix, suffix etc
         originIamRoleArn: "",
       };
       const result = createJumpIamRoleName(config)(input);

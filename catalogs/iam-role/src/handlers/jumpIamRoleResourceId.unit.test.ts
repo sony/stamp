@@ -3,6 +3,7 @@ import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, ScanComm
 import { ApprovalRequestValidationInput } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IamRoleCatalogConfig } from "../config";
+import { createJumpIamRoleName } from "../events/resource/jumpIamRole";
 import { createJumpIamRolePromoteRequestHandler } from "./jumpIamRolePromoteRequest";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 
@@ -30,6 +31,8 @@ type Item = Record<string, unknown>;
 let jumpIamRoleItems: Map<string, Item>;
 let staleJumpIamRoleItems: Map<string, Item>;
 let attachedPolicies: Array<{ roleName?: string; policyArn?: string }>;
+let existingIamRoleNames: Set<string>;
+let beforeListAttachedRolePolicies: (() => Promise<void>) | undefined;
 let createdRoleCount: number;
 
 const createJumpIamRole = async (originIamRoleArn: string) => {
@@ -45,7 +48,10 @@ const getJumpIamRole = async (resourceId: string) => {
   return (await resourceHandler.getResource({ resourceTypeId, resourceId }))._unsafeUnwrap();
 };
 
+const iamRoleNameOf = (jumpIamRoleName: string) => jumpIamRoleItems.get(jumpIamRoleName)?.iamRoleName;
+
 const putItemOfEarlierVersion = () => {
+  existingIamRoleNames.add("stamp-jump-my-jump");
   jumpIamRoleItems.set("my-jump", {
     jumpIamRoleName: "my-jump",
     originIamRoleArn: originA,
@@ -82,6 +88,8 @@ describe("Jump IAM Role identified by the resource ID", () => {
     jumpIamRoleItems = new Map();
     staleJumpIamRoleItems = new Map();
     attachedPolicies = [];
+    existingIamRoleNames = new Set();
+    beforeListAttachedRolePolicies = undefined;
     createdRoleCount = 0;
 
     vi.spyOn(DynamoDBDocumentClient.prototype, "send").mockImplementation(async (command: unknown) => {
@@ -126,16 +134,22 @@ describe("Jump IAM Role identified by the resource ID", () => {
 
     vi.spyOn(IAMClient.prototype, "send").mockImplementation(async (command: unknown) => {
       if (command instanceof CreateRoleCommand) {
+        existingIamRoleNames.add(command.input.RoleName ?? "");
         createdRoleCount += 1;
         return { Role: { Arn: `arn:aws:iam::123456789012:role/${command.input.RoleName}`, RoleId: `AROATEST${createdRoleCount}` } };
       }
       if (command instanceof DeleteRoleCommand) {
+        existingIamRoleNames.delete(command.input.RoleName ?? "");
         return {};
       }
       if (command instanceof ListAttachedRolePoliciesCommand) {
+        await beforeListAttachedRolePolicies?.();
         return { AttachedPolicies: [], IsTruncated: false };
       }
       if (command instanceof AttachRolePolicyCommand) {
+        if (!existingIamRoleNames.has(command.input.RoleName ?? "")) {
+          throw new Error(`The role with name ${command.input.RoleName} cannot be found.`);
+        }
         attachedPolicies.push({ roleName: command.input.RoleName, policyArn: command.input.PolicyArn });
         return {};
       }
@@ -178,6 +192,23 @@ describe("Jump IAM Role identified by the resource ID", () => {
       expect(jumpIamRoleItems.size).toBe(1);
     });
 
+    it("has an IAM role name that changes when the role is recreated", async () => {
+      const before = await createJumpIamRole(originA);
+      const iamRoleNameBefore = iamRoleNameOf("my-jump");
+      (await deleteJumpIamRole(before.resourceId))._unsafeUnwrap();
+      await createJumpIamRole(originB);
+
+      expect(iamRoleNameBefore).toMatch(/^stamp-jump-my-jump-[0-9a-f]{12}$/);
+      expect(iamRoleNameOf("my-jump")).toMatch(/^stamp-jump-my-jump-[0-9a-f]{12}$/);
+      expect(iamRoleNameOf("my-jump")).not.toBe(iamRoleNameBefore);
+    });
+
+    it("rejects a name that makes the IAM role name over 64 characters", () => {
+      const createName = createJumpIamRoleName(config);
+      expect(createName({ jumpIamRoleName: "a".repeat(40), originIamRoleArn: originA }).isOk()).toBe(true);
+      expect(createName({ jumpIamRoleName: "a".repeat(41), originIamRoleArn: originA }).isErr()).toBe(true);
+    });
+
     it("is only the name for an item of earlier versions", async () => {
       putItemOfEarlierVersion();
 
@@ -200,7 +231,7 @@ describe("Jump IAM Role identified by the resource ID", () => {
       const { resourceId } = await createJumpIamRole(originA);
 
       expect((await approve(resourceId)).isSuccess).toBe(true);
-      expect(attachedPolicies).toEqual([{ roleName: "stamp-jump-my-jump", policyArn: "arn:aws:iam::123456789012:policy/deploy" }]);
+      expect(attachedPolicies).toEqual([{ roleName: iamRoleNameOf("my-jump"), policyArn: "arn:aws:iam::123456789012:policy/deploy" }]);
     });
 
     it("is approved for a role of earlier versions", async () => {
@@ -230,6 +261,30 @@ describe("Jump IAM Role identified by the resource ID", () => {
       staleJumpIamRoleItems.set("my-jump", itemOfDeletedRole);
 
       expect(await approve(resourceId)).toEqual({ isSuccess: false, message: `Jump IAM Role Resource not found: ${resourceId}` });
+      expect(attachedPolicies).toEqual([]);
+    });
+
+    it("does not attach the policy to a role recreated during the approval", async () => {
+      const { resourceId } = await createJumpIamRole(originA);
+      beforeListAttachedRolePolicies = async () => {
+        beforeListAttachedRolePolicies = undefined;
+        (await deleteJumpIamRole(resourceId))._unsafeUnwrap();
+        await createJumpIamRole(originB);
+      };
+
+      expect((await approve(resourceId)).isSuccess).toBe(false);
+      expect(attachedPolicies).toEqual([]);
+    });
+
+    it("does not attach the policy to a role of earlier versions recreated during the approval", async () => {
+      putItemOfEarlierVersion();
+      beforeListAttachedRolePolicies = async () => {
+        beforeListAttachedRolePolicies = undefined;
+        (await deleteJumpIamRole("my-jump"))._unsafeUnwrap();
+        await createJumpIamRole(originB);
+      };
+
+      expect((await approve("my-jump")).isSuccess).toBe(false);
       expect(attachedPolicies).toEqual([]);
     });
 
