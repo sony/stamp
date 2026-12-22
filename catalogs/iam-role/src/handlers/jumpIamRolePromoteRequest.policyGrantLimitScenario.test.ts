@@ -40,6 +40,19 @@ const jumpIamRolePromoteRequestHandler = createJumpIamRolePromoteRequestHandler(
 const jumpIamRoleResourceHandler = createJumpIamRoleResourceHandler(config);
 const targetIamRoleResourceHandler = createTargetIamRoleResourceHandler(config);
 
+const jumpIamRoleName = "stamp-testJump-promote";
+let jumpIamRoleResourceId = "";
+
+const deleteJumpIamRoleByName = async (name: string) => {
+  const result = await jumpIamRoleResourceHandler.listResources({ resourceTypeId: "test-resource-type", prefix: { type: "name", value: name } });
+  if (result.isErr()) {
+    throw result.error;
+  }
+  for (const resource of result.value.resources.filter((resource) => resource.name === name)) {
+    await jumpIamRoleResourceHandler.deleteResource({ resourceTypeId: "test-resource-type", resourceId: resource.resourceId });
+  }
+};
+
 function createApprovedValidationInput(suffix: number): ApprovalRequestValidationInput {
   return {
     inputParams: {
@@ -50,7 +63,7 @@ function createApprovedValidationInput(suffix: number): ApprovalRequestValidatio
     },
     inputResources: {
       "jump-iam-role": {
-        resourceId: "stamp-testJump-promote",
+        resourceId: jumpIamRoleResourceId,
         resourceTypeId: "test-resource-type",
       },
       "aws-account": {
@@ -82,10 +95,7 @@ describe(
       )({
         accountId: "444455556666",
       });
-      await jumpIamRoleResourceHandler.deleteResource({
-        resourceTypeId: "test-resource-type",
-        resourceId: "stamp-testJump-promote",
-      });
+      await deleteJumpIamRoleByName(jumpIamRoleName);
       for (let suffix = 1; suffix <= 11; suffix++) {
         await targetIamRoleResourceHandler.deleteResource({
           resourceTypeId: "test-resource-type",
@@ -100,13 +110,17 @@ describe(
         accountId: "444455556666",
         name: "stamp-unit-test-promote",
       });
-      await jumpIamRoleResourceHandler.createResource({
+      const jumpIamRoleResult = await jumpIamRoleResourceHandler.createResource({
         resourceTypeId: "test-resource-type",
         inputParams: {
-          jumpIamRoleName: "stamp-testJump-promote",
+          jumpIamRoleName: jumpIamRoleName,
           originIamRoleArn: originIamRoleArn,
         },
       });
+      if (jumpIamRoleResult.isErr()) {
+        throw jumpIamRoleResult.error;
+      }
+      jumpIamRoleResourceId = jumpIamRoleResult.value.resourceId;
       for (let suffix = 1; suffix <= 11; suffix++) {
         const result = await targetIamRoleResourceHandler.createResource({
           resourceTypeId: "test-resource-type",
@@ -168,10 +182,7 @@ describe(
       )({
         accountId: "444455556666",
       });
-      await jumpIamRoleResourceHandler.deleteResource({
-        resourceTypeId: "test-resource-type",
-        resourceId: "stamp-testJump-promote",
-      });
+      await deleteJumpIamRoleByName(jumpIamRoleName);
     }, 300000); // Set timeout to 300 seconds
 
     describe("Scenario test", () => {

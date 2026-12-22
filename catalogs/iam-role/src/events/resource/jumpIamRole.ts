@@ -78,7 +78,11 @@ export const createJumpIamRoleInAws =
       if (!createdRoleArn) {
         return errAsync(new HandlerError(`Failed to create role. result.Role.Arn is undefined`, "INTERNAL_SERVER_ERROR"));
       }
-      return okAsync({ ...parsedInput, iamRoleArn: createdRoleArn, createdAt: new Date().toISOString() });
+      const createdRoleId = result.Role?.RoleId;
+      if (!createdRoleId) {
+        return errAsync(new HandlerError(`Failed to create role. result.Role.RoleId is undefined`, "INTERNAL_SERVER_ERROR"));
+      }
+      return okAsync({ ...parsedInput, iamRoleArn: createdRoleArn, iamRoleId: createdRoleId, createdAt: new Date().toISOString() });
     });
   };
 

@@ -114,6 +114,7 @@ describe("Testing jumpIamRole", () => {
         originIamRoleArn: originIamRoleArn,
         iamRoleName: `${config.roleNamePrefix}-jump-jumpTestServiceRole`,
         iamRoleArn: expect.any(String),
+        iamRoleId: expect.any(String),
         createdAt: expect.any(String),
       };
       const resultAsync = createJumpIamRoleInAws(logger, config, iamClient)(input);

@@ -13,7 +13,7 @@ import { Option, none, some } from "@stamp-lib/stamp-option";
 import { HandlerError } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import { z } from "zod";
-import { JumpIamRole } from "../../types/jumpIamRole";
+import { JumpIamRole, toJumpIamRoleResourceId } from "../../types/jumpIamRole";
 import { Logger } from "@stamp-lib/stamp-logger";
 
 export type GetJumpIamRoleDBItemInput = { jumpIamRoleName: string };
@@ -45,6 +45,23 @@ export const getJumpIamRoleDBItem =
         return errAsync(new HandlerError("Failed to parse DB item.", "INTERNAL_SERVER_ERROR"));
       }
       return okAsync(some(perseResult.data));
+    });
+  };
+
+export type GetJumpIamRoleDBItemByResourceIdInput = { resourceId: string };
+export type GetJumpIamRoleDBItemByResourceId = (input: GetJumpIamRoleDBItemByResourceIdInput) => ResultAsync<Option<JumpIamRole>, HandlerError>;
+
+export const getJumpIamRoleDBItemByResourceId =
+  (logger: Logger, tableName: string, DynamoDBClientConfig = {}): GetJumpIamRoleDBItemByResourceId =>
+  (input) => {
+    const [jumpIamRoleName] = input.resourceId.split("#");
+    return getJumpIamRoleDBItem(
+      logger,
+      tableName,
+      DynamoDBClientConfig
+    )({ jumpIamRoleName }).map((item) => {
+      // The table key is only the name, so check that the whole resource ID matches.
+      return item.isSome() && toJumpIamRoleResourceId(item.value) === input.resourceId ? item : none;
     });
   };
 

@@ -9,6 +9,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IamRoleCatalogConfig } from "../config";
 import { createAwsAccountDBItem, deleteAwsAccountDBItem } from "../events/database/awsAccountDB";
+import { createJumpIamRoleDBItem, getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
 import { createJumpIamRolePromoteRequestHandler } from "./jumpIamRolePromoteRequest";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 import { createTargetIamRoleResourceHandler } from "./targetIamRoleResource";
@@ -121,6 +122,12 @@ describe("Testing iamRolePromoteRequest", () => {
         originIamRoleArn: originIamRoleArn,
       },
     });
+    // Remove iamRoleId to make an item of earlier versions, whose resource ID is only the name.
+    const jumpIamRole = (await getJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)({ jumpIamRoleName }))._unsafeUnwrap();
+    if (jumpIamRole.isNone()) {
+      throw new Error("Jump IAM Role is not created");
+    }
+    await createJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)({ ...jumpIamRole.value, iamRoleId: undefined });
     await targetIamRoleResourceHandler.createResource({
       resourceTypeId: resourceTypeId,
       inputParams: {
