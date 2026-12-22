@@ -16,6 +16,7 @@ import { enrichInputDataForNotification } from "../../events/approval-request/ac
 import { GetGroup } from "@stamp-lib/stamp-types/pluginInterface/identity";
 import { Logger } from "@stamp-lib/stamp-logger";
 import { validateAutoRevokeDurationTime } from "../../events/approval-request/actions/autoRevoke";
+import { validateInputResources } from "../../events/approval-request/validation";
 import { CreateSchedulerEvent } from "@stamp-lib/stamp-types/pluginInterface/scheduler";
 import type { CatalogConfig, ApprovalFlowConfig } from "@stamp-lib/stamp-types/models";
 
@@ -116,6 +117,10 @@ export const submitWorkflow =
             return okAsync({ ...parsedInput, approvalFlowInfo });
           }
         });
+      })
+      .andThen((extendInput) => {
+        // Validate the relation between input resources before setting the approver
+        return validateInputResources(logger)(extendInput);
       })
       .andThen((extendInput) => {
         // Set approverType and approverId

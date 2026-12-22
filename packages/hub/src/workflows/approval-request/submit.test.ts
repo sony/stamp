@@ -848,4 +848,108 @@ describe("submitWorkflow", () => {
     expect(result._unsafeUnwrap().status).toBe("pending");
     expect(sendNotificationMock).toHaveBeenCalled();
   });
+
+  describe("relation between input resources", () => {
+    const resourceTypeBase = {
+      name: "testResourceTypeName",
+      description: "testResourceTypeDescription",
+      createParams: [],
+      infoParams: [],
+      isCreatable: true,
+      isUpdatable: false,
+      isDeletable: true,
+      ownerManagement: true,
+      approverManagement: true,
+    };
+
+    const createProviders = () => ({
+      ...defaultMockProviders,
+      getCatalogConfigProvider: vi.fn().mockReturnValue(
+        okAsync(
+          some({
+            id: "test-catalog-id",
+            name: "test-catalog",
+            description: "catalogDescription",
+            approvalFlows: [
+              {
+                id: "test-approval-flow-id",
+                name: "testApprovalFlowName",
+                description: "testApprovalFlowDescription",
+                inputParams: [],
+                handlers: testApprovalFlowHandler,
+                inputResources: [{ resourceTypeId: "parent" }, { resourceTypeId: "child", parentResourceTypeId: "parent" }],
+                approver: { approverType: "resource", resourceTypeId: "parent" },
+              },
+            ],
+            resourceTypes: [
+              {
+                ...resourceTypeBase,
+                id: "parent",
+                handlers: { getResource: async () => ok(some({ resourceId: "parent-b", name: "Parent B", params: {} })) },
+              },
+              {
+                ...resourceTypeBase,
+                id: "child",
+                parentResourceTypeId: "parent",
+                handlers: { getResource: async () => ok(some({ resourceId: "child-b", name: "Child B", params: {}, parentResourceId: "parent-b" })) },
+              },
+            ],
+          })
+        )
+      ),
+    });
+
+    const createInput = (inputResources: SubmitWorkflowInput["inputResources"]): SubmitWorkflowInput => ({
+      approvalFlowId: "test-approval-flow-id",
+      requestUserId: "dbf33b00-8a5f-e045-4aa1-2d943cb659b6",
+      requestComment: "test request comment",
+      inputParams: [],
+      inputResources,
+      catalogId: "test-catalog-id",
+    });
+
+    it("submits when the selected resource belongs to the selected parent", async () => {
+      const providers = createProviders();
+
+      const result = await submitWorkflow(
+        providers,
+        logger
+      )(
+        createInput([
+          { resourceTypeId: "parent", resourceId: "parent-b" },
+          { resourceTypeId: "child", resourceId: "child-b" },
+        ])
+      );
+
+      expect(result._unsafeUnwrap().status).toBe("pending");
+      expect(providers.getResourceById).toHaveBeenCalledWith({ id: "parent-b", catalogId: "test-catalog-id", resourceTypeId: "parent" });
+    });
+
+    it.each([
+      {
+        name: "belongs to another parent",
+        inputResources: [
+          { resourceTypeId: "parent", resourceId: "parent-a" },
+          { resourceTypeId: "child", resourceId: "child-b" },
+        ],
+      },
+      {
+        name: "is submitted with two parents",
+        inputResources: [
+          { resourceTypeId: "parent", resourceId: "parent-a" },
+          { resourceTypeId: "parent", resourceId: "parent-b" },
+          { resourceTypeId: "child", resourceId: "child-b" },
+        ],
+      },
+    ])("rejects without saving the request when the selected resource $name", async ({ inputResources }) => {
+      const providers = createProviders();
+
+      const result = await submitWorkflow(providers, logger)(createInput(inputResources));
+
+      expect(result._unsafeUnwrapErr().code).toBe("BAD_REQUEST");
+      expect(providers.getResourceById).not.toHaveBeenCalled();
+      expect(providers.setApprovalRequestDBProvider).not.toHaveBeenCalled();
+      expect(testApprovalFlowHandler.approvalRequestValidation).not.toHaveBeenCalled();
+    });
+  });
 });
