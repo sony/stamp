@@ -34,6 +34,7 @@ let attachedPolicies: Array<{ roleName?: string; policyArn?: string }>;
 let existingIamRoleNames: Set<string>;
 let beforeListAttachedRolePolicies: (() => Promise<void>) | undefined;
 let errorAfterAppliedPut: string | undefined;
+let beforeDeleteRole: (() => Promise<void>) | undefined;
 let createdRoleCount: number;
 
 const createJumpIamRole = async (originIamRoleArn: string) => {
@@ -92,6 +93,7 @@ describe("Jump IAM Role identified by the resource ID", () => {
     existingIamRoleNames = new Set();
     beforeListAttachedRolePolicies = undefined;
     errorAfterAppliedPut = undefined;
+    beforeDeleteRole = undefined;
     createdRoleCount = 0;
 
     vi.spyOn(DynamoDBDocumentClient.prototype, "send").mockImplementation(async (command: unknown) => {
@@ -133,6 +135,13 @@ describe("Jump IAM Role identified by the resource ID", () => {
         return {};
       }
       if (command instanceof DeleteCommand) {
+        const item = jumpIamRoleItems.get(command.input.Key?.jumpIamRoleName);
+        if (
+          command.input.ConditionExpression === "iamRoleName = :iamRoleName" &&
+          item?.iamRoleName !== command.input.ExpressionAttributeValues?.[":iamRoleName"]
+        ) {
+          throw Object.assign(new Error("The conditional request failed"), { name: "ConditionalCheckFailedException" });
+        }
         jumpIamRoleItems.delete(command.input.Key?.jumpIamRoleName);
         return {};
       }
@@ -149,6 +158,7 @@ describe("Jump IAM Role identified by the resource ID", () => {
         return { Role: { Arn: `arn:aws:iam::123456789012:role/${command.input.RoleName}`, RoleId: `AROATEST${createdRoleCount}` } };
       }
       if (command instanceof DeleteRoleCommand) {
+        await beforeDeleteRole?.();
         existingIamRoleNames.delete(command.input.RoleName ?? "");
         return {};
       }
@@ -230,6 +240,20 @@ describe("Jump IAM Role identified by the resource ID", () => {
       const created = await createJumpIamRole(originA);
 
       expect((await getJumpIamRole(created.resourceId)).isSome()).toBe(true);
+      expect([...existingIamRoleNames]).toEqual([iamRoleNameOf("my-jump")]);
+    });
+
+    it("keeps a role recreated while a delayed delete of the deleted role is in progress", async () => {
+      const deleted = await createJumpIamRole(originA);
+      let recreated: { resourceId: string } | undefined;
+      beforeDeleteRole = async () => {
+        beforeDeleteRole = undefined;
+        (await deleteJumpIamRole(deleted.resourceId))._unsafeUnwrap();
+        recreated = await createJumpIamRole(originB);
+      };
+
+      expect((await deleteJumpIamRole(deleted.resourceId)).isOk()).toBe(true);
+      expect(recreated && (await getJumpIamRole(recreated.resourceId)).isSome()).toBe(true);
       expect([...existingIamRoleNames]).toEqual([iamRoleNameOf("my-jump")]);
     });
 

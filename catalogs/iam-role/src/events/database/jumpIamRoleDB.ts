@@ -59,7 +59,7 @@ export const getJumpIamRoleDBItemByResourceId =
     return getJumpIamRoleDBItem(
       logger,
       tableName,
-      DynamoDBClientConfig
+      DynamoDBClientConfig,
     )({ jumpIamRoleName }).map((item) => {
       // The table key is only the name, so check that the whole resource ID matches.
       return item.isSome() && toJumpIamRoleResourceId(item.value) === input.resourceId ? item : none;
@@ -166,6 +166,46 @@ export const deleteJumpIamRoleDBItem =
     }).andThen(() => {
       return okAsync(void 0);
     });
+  };
+
+export type DeleteJumpIamRoleDBItemIfUnchanged = (input: JumpIamRole) => ResultAsync<void, HandlerError>;
+
+/**
+ * Delete the item only if it still has the IAM role name of the given Jump IAM Role.
+ * The IAM role name changes when the role is recreated, so a delayed delete does not remove the item of the recreated role.
+ */
+export const deleteJumpIamRoleDBItemIfUnchanged =
+  (logger: Logger, tableName: string, DynamoDBClientConfig = {}): DeleteJumpIamRoleDBItemIfUnchanged =>
+  (input) => {
+    const param = {
+      TableName: tableName,
+      Key: {
+        jumpIamRoleName: input.jumpIamRoleName,
+      },
+      ConditionExpression: "iamRoleName = :iamRoleName",
+      ExpressionAttributeValues: { ":iamRoleName": input.iamRoleName },
+    };
+    const client = new DynamoDBClient(DynamoDBClientConfig);
+    const ddbDocClient = DynamoDBDocumentClient.from(client);
+    const command = new DeleteCommand(param);
+
+    return ResultAsync.fromPromise(
+      ddbDocClient.send(command).then(
+        () => undefined,
+        (err: unknown) => {
+          if ((err as Error | undefined)?.name === "ConditionalCheckFailedException") {
+            logger.info(`The item of ${input.jumpIamRoleName} is already deleted or belongs to another role. It is not deleted.`);
+            return undefined;
+          }
+          throw err;
+        },
+      ),
+      (err) => {
+        const errorMessage = `Failed to delete item from DB: ${err}`;
+        logger.error(errorMessage);
+        return new HandlerError((err as Error).message ?? "Internal Server Error", "INTERNAL_SERVER_ERROR");
+      },
+    ).map(() => undefined);
   };
 
 export const JumpIamRoleName = z.object({

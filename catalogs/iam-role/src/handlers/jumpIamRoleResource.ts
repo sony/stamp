@@ -17,7 +17,7 @@ import { Result, err, errAsync, ok, okAsync } from "neverthrow";
 import { IamRoleCatalogConfig } from "../config";
 import {
   createJumpIamRoleDBItem,
-  deleteJumpIamRoleDBItem,
+  deleteJumpIamRoleDBItemIfUnchanged,
   getJumpIamRoleDBItem,
   getJumpIamRoleDBItemByResourceId,
   listJumpIamRoleDBItem,
@@ -140,7 +140,7 @@ const deleteResourceHandler =
         }
       })
       .andThen(deleteJumpIamRoleInAws(logger, iamClient))
-      .andThen(deleteJumpIamRoleDBItem(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
+      .andThen(deleteJumpIamRoleDBItemIfUnchanged(logger, iamRoleCatalogConfig.jumpIamRoleResourceTableName, { region: iamRoleCatalogConfig.region }))
       .map(() => {});
   };
 
