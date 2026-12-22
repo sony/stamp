@@ -10,6 +10,8 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IamRoleCatalogConfig } from "../config";
 import { createAwsAccountDBItem, deleteAwsAccountDBItem } from "../events/database/awsAccountDB";
+import { getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import { toJumpIamRoleResourceId } from "../types/jumpIamRole";
 import { createJumpIamRolePromoteRequestHandler } from "./jumpIamRolePromoteRequest";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 import { createTargetIamRoleResourceHandler } from "./targetIamRoleResource";
@@ -44,12 +46,10 @@ const jumpIamRoleName = "stamp-testJump-promote";
 let jumpIamRoleResourceId = "";
 
 const deleteJumpIamRoleByName = async (name: string) => {
-  const result = await jumpIamRoleResourceHandler.listResources({ resourceTypeId: "test-resource-type", prefix: { type: "name", value: name } });
-  if (result.isErr()) {
-    throw result.error;
-  }
-  for (const resource of result.value.resources.filter((resource) => resource.name === name)) {
-    await jumpIamRoleResourceHandler.deleteResource({ resourceTypeId: "test-resource-type", resourceId: resource.resourceId });
+  const logger = createLogger("DEBUG", { moduleName: "iam-role" });
+  const item = (await getJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)({ jumpIamRoleName: name }))._unsafeUnwrap();
+  if (item.isSome()) {
+    await jumpIamRoleResourceHandler.deleteResource({ resourceTypeId: "test-resource-type", resourceId: toJumpIamRoleResourceId(item.value) });
   }
 };
 

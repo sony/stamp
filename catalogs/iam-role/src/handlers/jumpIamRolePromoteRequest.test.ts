@@ -127,7 +127,9 @@ describe("Testing iamRolePromoteRequest", () => {
     if (jumpIamRole.isNone()) {
       throw new Error("Jump IAM Role is not created");
     }
-    await createJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)({ ...jumpIamRole.value, iamRoleId: undefined });
+    const jumpIamRoleOfEarlierVersion = { ...jumpIamRole.value };
+    delete jumpIamRoleOfEarlierVersion.iamRoleId;
+    (await createJumpIamRoleDBItem(logger, tableNameForJumpIamRole, config)(jumpIamRoleOfEarlierVersion))._unsafeUnwrap();
     await targetIamRoleResourceHandler.createResource({
       resourceTypeId: resourceTypeId,
       inputParams: {

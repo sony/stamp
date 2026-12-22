@@ -28,6 +28,7 @@ const originB = "arn:aws:iam::222222222222:role/origin-b";
 
 type Item = Record<string, unknown>;
 let jumpIamRoleItems: Map<string, Item>;
+let staleJumpIamRoleItems: Map<string, Item>;
 let attachedPolicies: Array<{ roleName?: string; policyArn?: string }>;
 let createdRoleCount: number;
 
@@ -79,14 +80,21 @@ const approve = async (jumpIamRoleResourceId: string) => {
 describe("Jump IAM Role identified by the resource ID", () => {
   beforeEach(() => {
     jumpIamRoleItems = new Map();
+    staleJumpIamRoleItems = new Map();
     attachedPolicies = [];
     createdRoleCount = 0;
 
     vi.spyOn(DynamoDBDocumentClient.prototype, "send").mockImplementation(async (command: unknown) => {
       if (command instanceof GetCommand) {
         switch (command.input.TableName) {
-          case "t-jump":
-            return { Item: jumpIamRoleItems.get(command.input.Key?.jumpIamRoleName) };
+          case "t-jump": {
+            const name = command.input.Key?.jumpIamRoleName;
+            // A read that is not strongly consistent can return an item before the latest write.
+            if (!command.input.ConsistentRead && staleJumpIamRoleItems.has(name)) {
+              return { Item: staleJumpIamRoleItems.get(name) };
+            }
+            return { Item: jumpIamRoleItems.get(name) };
+          }
           case "t-aws":
             return { Item: { accountId: "333333333333", name: "account" } };
           case "t-target":
@@ -209,6 +217,17 @@ describe("Jump IAM Role identified by the resource ID", () => {
 
       (await deleteJumpIamRole(resourceId))._unsafeUnwrap();
       await createJumpIamRole(originB);
+
+      expect(await approve(resourceId)).toEqual({ isSuccess: false, message: `Jump IAM Role Resource not found: ${resourceId}` });
+      expect(attachedPolicies).toEqual([]);
+    });
+
+    it("fails if the role is recreated just before the approval", async () => {
+      const { resourceId } = await createJumpIamRole(originA);
+      const itemOfDeletedRole = jumpIamRoleItems.get("my-jump")!;
+      (await deleteJumpIamRole(resourceId))._unsafeUnwrap();
+      await createJumpIamRole(originB);
+      staleJumpIamRoleItems.set("my-jump", itemOfDeletedRole);
 
       expect(await approve(resourceId)).toEqual({ isSuccess: false, message: `Jump IAM Role Resource not found: ${resourceId}` });
       expect(attachedPolicies).toEqual([]);

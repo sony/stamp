@@ -27,6 +27,7 @@ export const getJumpIamRoleDBItem =
       Key: {
         jumpIamRoleName: input.jumpIamRoleName,
       },
+      ConsistentRead: true,
     };
     const client = new DynamoDBClient(DynamoDBClientConfig);
     const ddbDocClient = DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true } });

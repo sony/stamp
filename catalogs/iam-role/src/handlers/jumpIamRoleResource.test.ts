@@ -8,7 +8,10 @@ import {
   ResourceOutput,
 } from "@stamp-lib/stamp-types/catalogInterface/handler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLogger } from "@stamp-lib/stamp-logger";
 import { IamRoleCatalogConfig } from "../config";
+import { getJumpIamRoleDBItem } from "../events/database/jumpIamRoleDB";
+import { toJumpIamRoleResourceId } from "../types/jumpIamRole";
 import { createJumpIamRoleResourceHandler } from "./jumpIamRoleResource";
 
 const resourceTypeId = "jump-iam-role-test";
@@ -33,12 +36,10 @@ const config: IamRoleCatalogConfig = {
 const jumpIamRoleResource = createJumpIamRoleResourceHandler(config);
 
 const deleteJumpIamRoleByName = async (name: string) => {
-  const result = await jumpIamRoleResource.listResources({ resourceTypeId, prefix: { type: "name", value: name } });
-  if (result.isErr()) {
-    throw result.error;
-  }
-  for (const resource of result.value.resources.filter((resource) => resource.name === name)) {
-    await jumpIamRoleResource.deleteResource({ resourceTypeId, resourceId: resource.resourceId });
+  const logger = createLogger("DEBUG", { moduleName: "iam-role" });
+  const item = (await getJumpIamRoleDBItem(logger, config.jumpIamRoleResourceTableName, config)({ jumpIamRoleName: name }))._unsafeUnwrap();
+  if (item.isSome()) {
+    await jumpIamRoleResource.deleteResource({ resourceTypeId, resourceId: toJumpIamRoleResourceId(item.value) });
   }
 };
 
