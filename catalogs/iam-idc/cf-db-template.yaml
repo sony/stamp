@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: IAM IdC AWS Accout management database template
+Description: IAM IdC AWS Account management database template
 
 Parameters:
   TableNamePrefix:

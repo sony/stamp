@@ -1,7 +1,7 @@
 interface IOption<T> {
   isSome(): this is Some<T>;
   isNone(): this is None<T>;
-  // Don't implement unwrap() becasuse it's unsafe.
+  // Don't implement unwrap() because it's unsafe.
   unwrapOr(defaultValue: T): T;
   map<U>(callback: (value: T) => U): Option<U>;
   match<U>(some: (value: T) => U, none: () => U): U;

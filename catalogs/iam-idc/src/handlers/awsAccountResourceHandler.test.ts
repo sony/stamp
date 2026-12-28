@@ -86,7 +86,7 @@ describe(
         awsAccountId: targetAwsAccountId,
         permissionSetNameId: "Unit-test1",
         managedIamPolicyNames: ["ReadOnlyAccess"],
-        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
         sessionDuration: "PT12H",
       };
       permissionId1 = await createAndApprovePermission(input1, userName);
@@ -97,7 +97,7 @@ describe(
         awsAccountId: targetAwsAccountId,
         permissionSetNameId: "Unit-test2",
         managedIamPolicyNames: ["ReadOnlyAccess"],
-        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
         sessionDuration: "PT12H",
       };
       permissionId2 = await createAndApprovePermission(input2, userName);
@@ -245,7 +245,7 @@ describe(
 
     it("Testing successful pagination in listResourceAuditItem of awsAccountResourceHandler", async () => {
       const resourceTypeId: string = "iam-idc-aws-account";
-      // Assumption: The target AWS Accoun contains 2 items
+      // Assumption: The target AWS Account contains 2 items
       const awsAccountId: string = targetAwsAccountId;
       const resultAsync = awsAccountResourceHandler.listResourceAuditItem({
         resourceTypeId: resourceTypeId,

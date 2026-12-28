@@ -22,7 +22,7 @@ const description: string = "Unit-test";
 const permissionSetNameId: string = "Unit-test";
 const sessionDuration: string = "PT12H";
 const managedIamPolicyNames: string[] = ["ReadOnlyAccess"];
-const customIamPolicyNames: string[] = [`Stamp-Unit-test-${targetAwsAccountId}`]; // Custom policy created in target AWS Accoun
+const customIamPolicyNames: string[] = [`Stamp-Unit-test-${targetAwsAccountId}`]; // Custom policy created in target AWS Account
 
 describe(
   "Testing the iamIdcApplicationHandler",

@@ -23,9 +23,9 @@ export const createJumpIamRoleName =
     if (iamRoleName.length > 64) {
       return err(
         new HandlerError(
-          `Failed to create role name. ${iamRoleName} is over 64 character.`,
+          `Failed to create role name. ${iamRoleName} is over 64 characters.`,
           "BAD_REQUEST",
-          `Failed to create role name. ${iamRoleName} is over 64 character. Please change Jump IAM Role name to short one.`
+          `Failed to create role name. ${iamRoleName} is over 64 characters. Please change Jump IAM Role name to a shorter one.`
         )
       );
     }

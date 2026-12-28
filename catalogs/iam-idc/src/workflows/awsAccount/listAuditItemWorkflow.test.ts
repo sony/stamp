@@ -72,7 +72,7 @@ describe(
         awsAccountId: targetAwsAccountId,
         permissionSetNameId: "Unit-test1",
         managedIamPolicyNames: ["ReadOnlyAccess"],
-        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
         sessionDuration: "PT12H",
       };
       permissionId1 = await createAndApprovePermission(input1, userName);
@@ -83,7 +83,7 @@ describe(
         awsAccountId: targetAwsAccountId,
         permissionSetNameId: "Unit-test2",
         managedIamPolicyNames: ["ReadOnlyAccess"],
-        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
         sessionDuration: "PT12H",
       };
       permissionId2 = await createAndApprovePermission(input2, userName);

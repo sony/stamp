@@ -17,7 +17,7 @@ describe("DeletePermissionSet", () => {
   beforeAll(async () => {
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: ["ReadOnlyAccess"],
       awsAccountId: targetAwsAccountId,
       permissionId: `Stamp-Unit-test-${targetAwsAccountId}`,

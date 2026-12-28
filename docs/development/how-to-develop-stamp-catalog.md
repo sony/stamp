@@ -144,7 +144,7 @@ const unicornResourceType: ResourceTypeConfig = {
 const unicornRentalApplicationConfig: ApprovalFlowConfig = {
   id: "unicorn-rental-application",
   name: "Unicorn Rental Application",
-  description: "This is an unicorn rental application flow.",
+  description: "This is a unicorn rental application flow.",
   inputParams: [{ type: "number", id: "days", name: "Days", required: true }],
   inputResources: [{ resourceTypeId: "unicorn" }],
   approver: { approverType: "approvalFlow" },

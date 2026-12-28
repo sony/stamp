@@ -56,7 +56,7 @@ describe(
         awsAccountId: targetAwsAccountId,
         permissionSetNameId: "Unit-test",
         managedIamPolicyNames: ["ReadOnlyAccess"],
-        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+        customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
         sessionDuration: "PT12H",
       };
 

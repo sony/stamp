@@ -67,9 +67,9 @@ export const createGitHubIamRoleName =
     if (iamRoleName.length > 64) {
       return err(
         new HandlerError(
-          `Failed to create role name. ${iamRoleName} is over 64 character.`,
+          `Failed to create role name. ${iamRoleName} is over 64 characters.`,
           "BAD_REQUEST",
-          `Failed to create role name. ${iamRoleName} is over 64 character. Please use a shorter repository name, role suffix, or a GitHub organization with a shorter name.`
+          `Failed to create role name. ${iamRoleName} is over 64 characters. Please use a shorter repository name, role suffix, or a GitHub organization with a shorter name.`
         )
       );
     }

@@ -232,7 +232,7 @@ const exclusiveUnicornResourceType: ResourceTypeConfig = {
 const unicornRentalApplicationConfig: ApprovalFlowConfig = {
   id: "unicorn-rental-application",
   name: "Approval Flow Example",
-  description: "This is an unicorn rental application flow.",
+  description: "This is a unicorn rental application flow.",
   inputParams: [
     { type: "string", id: "name", name: "Name", required: true },
     { type: "number", id: "days", name: "Days", required: true },
@@ -254,7 +254,7 @@ const unicornRentalApplicationConfig: ApprovalFlowConfig = {
 const unicornRentalApplicationByStableApproverConfig: ApprovalFlowConfig = {
   id: "unicorn-rental-application-by-stable-approver",
   name: "Approval Flow Example by Stable Approver",
-  description: "This is an unicorn rental application flow. The approver is a stable approver.",
+  description: "This is a unicorn rental application flow. The approver is a stable approver.",
   inputParams: [
     { type: "string", id: "name", name: "Name", required: true },
     { type: "number", id: "days", name: "Days", required: true },

@@ -66,7 +66,7 @@ async function Overview({ catalog }: { catalog: Catalog }) {
             <Flex gap="4">
               <Separator orientation="vertical" size="4" />
               <Flex direction="column" gap="2">
-                <Heading size="3">Number of approval flow</Heading>
+                <Heading size="3">Number of approval flows</Heading>
                 <Text size="3">{catalog.approvalFlowIds.length}</Text>
               </Flex>
             </Flex>
