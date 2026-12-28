@@ -21,7 +21,7 @@ describe("deleteGroup", () => {
     const input = {
       sessionDuration: "PT12H",
       managedIamPolicyNames: ["ReadOnlyAccess"],
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       awsAccountId: targetAwsAccountId,
       groupName: `Stamp-Unit-test-${targetAwsAccountId}`,
       permissionSetName: `Stamp-Unit-test-${targetAwsAccountId}`,

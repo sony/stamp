@@ -17,14 +17,14 @@ describe("CreatePermissionSet", () => {
   it("Successful case in createPermissionSet", async () => {
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: ["ReadOnlyAccess"],
       awsAccountId: targetAwsAccountId,
       permissionId: `Stamp-Unit-test-${targetAwsAccountId}`,
     };
     const expected = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: ["ReadOnlyAccess"],
       awsAccountId: targetAwsAccountId,
       groupName: `Stamp-Unit-test-${targetAwsAccountId}`,
@@ -44,14 +44,14 @@ describe("CreatePermissionSet", () => {
   it("should return PermissionSetArn when PermissionSet exists", async () => {
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: ["ReadOnlyAccess"],
       awsAccountId: targetAwsAccountId,
       permissionId: `Stamp-Unit-test-${targetAwsAccountId}`,
     };
     const expected = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: ["ReadOnlyAccess"],
       awsAccountId: targetAwsAccountId,
       groupName: `Stamp-Unit-test-${targetAwsAccountId}`,

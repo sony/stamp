@@ -7,7 +7,7 @@ import { createServerLogger } from "@/logger";
 import { parseStatusType, parseInputParams, parseInputResources } from "@/server-lib/hub-clients/approvalRequests/filterApprovalRequests";
 import { getParamAsString } from "@/utils/searchParams";
 import { listApprovalRequestsByUser } from "@/server-lib/hub-clients/approvalRequests/user";
-import { filterApprovalRequests } from "@/server-lib/hub-clients/approvalRequests//filterApprovalRequests";
+import { filterApprovalRequests } from "@/server-lib/hub-clients/approvalRequests/filterApprovalRequests";
 
 import { ApprovalRequestFilter } from "./components/approvalRequestFilter";
 import { listGroups } from "@/server-lib/hub-clients/group/group";

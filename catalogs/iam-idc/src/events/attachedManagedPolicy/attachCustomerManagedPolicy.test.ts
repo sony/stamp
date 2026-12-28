@@ -18,7 +18,7 @@ describe("attachCustomerManagedPolicy", () => {
   beforeAll(async () => {
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: [],
       awsAccountId: targetAwsAccountId,
       permissionId: `Stamp-Unit-test-${targetAwsAccountId}`,
@@ -39,7 +39,7 @@ describe("attachCustomerManagedPolicy", () => {
     if (createdPermissionSetArn === null) throw new Error("createdPermissionSetArn is undefined.");
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: [],
       awsAccountId: targetAwsAccountId,
       groupName: `Stamp-Unit-test-${targetAwsAccountId}`,
@@ -118,7 +118,7 @@ describe("attachCustomerManagedPolicy", () => {
     if (createdPermissionSetArn === null) throw new Error("createdPermissionSetArn is undefined.");
     const input = {
       sessionDuration: "PT12H",
-      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Accoun
+      customIamPolicyNames: [`Stamp-Unit-test-${targetAwsAccountId}`], // Custom policy created in target AWS Account
       managedIamPolicyNames: [],
       awsAccountId: targetAwsAccountId,
       groupName: `Stamp-Unit-test-${targetAwsAccountId}`,

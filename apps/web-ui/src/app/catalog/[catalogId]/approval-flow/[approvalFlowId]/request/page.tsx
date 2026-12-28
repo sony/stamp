@@ -8,7 +8,7 @@ import { GroupLink } from "@/server-components/group/groupLink";
 import React from "react";
 import { getParamAsString } from "@/utils/searchParams";
 import { listApprovalRequestsByCatalog } from "@/server-lib/hub-clients/approvalRequests/catalog";
-import { filterApprovalRequests } from "@/server-lib/hub-clients/approvalRequests//filterApprovalRequests";
+import { filterApprovalRequests } from "@/server-lib/hub-clients/approvalRequests/filterApprovalRequests";
 import { parseStatusType, parseInputParams, parseInputResources } from "@/server-lib/hub-clients/approvalRequests/filterApprovalRequests";
 
 import { ApprovalRequestFilter } from "./components/approvalRequestFilter";

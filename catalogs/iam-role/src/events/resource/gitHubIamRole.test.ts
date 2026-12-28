@@ -77,7 +77,7 @@ describe("Testing gitHubIamRole", () => {
       expect(result.value).toEqual(expected);
     });
 
-    it("returns failed result if iam role name is over 64 character", async () => {
+    it("returns failed result if iam role name is over 64 characters", async () => {
       const input: CreateGitHubIamRoleNameCommand = {
         gitHubOrgName: githubOrgName,
         repositoryName: "1".repeat(44) + "a", // number of characters exceeding range limit

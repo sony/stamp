@@ -72,7 +72,7 @@ describe("Testing jumpIamRole", () => {
       expect(result.value).toEqual(expected);
     });
 
-    it("returns failed result if iam role name is over 64 character", async () => {
+    it("returns failed result if iam role name is over 64 characters", async () => {
       const input: CreateJumpIamRoleNameCommand = {
         jumpIamRoleName: "1".repeat(41) + "a", // number of characters exceeding range limit
         originIamRoleArn: originIamRoleArn,
